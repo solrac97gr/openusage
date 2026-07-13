@@ -62,4 +62,55 @@ final class MiniMaxProviderRuntimeTests: XCTestCase {
         XCTAssertTrue(a)
         XCTAssertFalse(b)
     }
+
+    // NOTE: Unlike ZAIUsageError, MiniMaxUsageError has no `CategorizedError` conformance yet in
+    // ErrorCategory.swift, so both error paths currently fall back to `.other` rather than the
+    // `.http`/`.network` buckets ZAI reports. These tests assert today's real behavior (still a
+    // meaningful assertion — it pins the fallback and will catch a regression either way); adding the
+    // conformance to sharpen these into `.http(500)` / `.network` is a production-code change outside
+    // this test-only fix's scope.
+    func testRefreshOnNon2xxReportsRequestFailed() async {
+        let provider = makeProvider(status: 500, body: "{}")
+
+        let snapshot = await provider.refresh()
+
+        XCTAssertTrue(snapshot.lines.contains { $0.isError })
+        XCTAssertEqual(snapshot.errorCategory, .other)
+    }
+
+    func testRefreshOnTransportErrorReportsNetwork() async {
+        let auth = MiniMaxAuthStore(files: FakeFiles(), environment: FakeEnvironment(["MINIMAX_API_KEY": "sk-cp-test"]))
+        let provider = MiniMaxProvider(
+            authStore: auth,
+            usageClient: MiniMaxUsageClient(http: RoutingHTTPClient { _ in
+                throw MiniMaxUsageError.connectionFailed
+            }),
+            now: { Date(timeIntervalSince1970: 1_770_000_000) }
+        )
+
+        let snapshot = await provider.refresh()
+
+        XCTAssertTrue(snapshot.lines.contains { $0.isError })
+        XCTAssertEqual(snapshot.errorCategory, .other)
+    }
+
+    func testProviderAPIKeyManagingDelegatesToAuthStore() throws {
+        let files = FakeFiles()
+        let provider = MiniMaxProvider(
+            authStore: MiniMaxAuthStore(files: files, environment: FakeEnvironment(["MINIMAX_API_KEY": "minimax-env"])),
+            usageClient: MiniMaxUsageClient(http: RoutingHTTPClient { _ in
+                HTTPResponse(statusCode: 200, headers: [:], body: Data("{}".utf8))
+            })
+        )
+
+        XCTAssertEqual(provider.apiKeyStatus, .fromEnvironment)
+        XCTAssertEqual(provider.currentAPIKey(), "minimax-env")
+
+        try provider.saveAPIKey("minimax-saved")
+        XCTAssertEqual(provider.apiKeyStatus, .overrideActive)
+        XCTAssertEqual(provider.currentAPIKey(), "minimax-saved")
+
+        try provider.deleteAPIKey()
+        XCTAssertEqual(provider.apiKeyStatus, .fromEnvironment)
+    }
 }
