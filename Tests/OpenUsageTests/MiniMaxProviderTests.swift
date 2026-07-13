@@ -39,9 +39,9 @@ final class MiniMaxProviderRuntimeTests: XCTestCase {
 
     func testRefreshMapsSessionMeter() async {
         let body = #"""
-        {"model_remains":[{"model_name":"general","current_interval_total_count":100,
-        "current_interval_usage_count":30,"current_weekly_total_count":0,"current_weekly_usage_count":0,
-        "end_time":0,"remains_time":0}],"base_resp":{"status_code":0,"status_msg":"ok"}}
+        {"model_remains":[{"model_name":"general","current_interval_remaining_percent":73,
+        "current_weekly_remaining_percent":86,"end_time":0,"remains_time":0,
+        "weekly_end_time":0,"weekly_remains_time":0}],"base_resp":{"status_code":0,"status_msg":"ok"}}
         """#
         let provider = makeProvider(status: 200, body: body)
         let snapshot = await provider.refresh()
