@@ -63,19 +63,13 @@ final class MiniMaxProviderRuntimeTests: XCTestCase {
         XCTAssertFalse(b)
     }
 
-    // NOTE: Unlike ZAIUsageError, MiniMaxUsageError has no `CategorizedError` conformance yet in
-    // ErrorCategory.swift, so both error paths currently fall back to `.other` rather than the
-    // `.http`/`.network` buckets ZAI reports. These tests assert today's real behavior (still a
-    // meaningful assertion — it pins the fallback and will catch a regression either way); adding the
-    // conformance to sharpen these into `.http(500)` / `.network` is a production-code change outside
-    // this test-only fix's scope.
     func testRefreshOnNon2xxReportsRequestFailed() async {
         let provider = makeProvider(status: 500, body: "{}")
 
         let snapshot = await provider.refresh()
 
         XCTAssertTrue(snapshot.lines.contains { $0.isError })
-        XCTAssertEqual(snapshot.errorCategory, .other)
+        XCTAssertEqual(snapshot.errorCategory, .http5xx)
     }
 
     func testRefreshOnTransportErrorReportsNetwork() async {
@@ -91,7 +85,7 @@ final class MiniMaxProviderRuntimeTests: XCTestCase {
         let snapshot = await provider.refresh()
 
         XCTAssertTrue(snapshot.lines.contains { $0.isError })
-        XCTAssertEqual(snapshot.errorCategory, .other)
+        XCTAssertEqual(snapshot.errorCategory, .network)
     }
 
     func testProviderAPIKeyManagingDelegatesToAuthStore() throws {
